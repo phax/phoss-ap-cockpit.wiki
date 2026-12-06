@@ -1,7 +1,7 @@
 This page records the architecture decisions for phoss-ap-cockpit, with their source and reasoning.
 Decisions D1 to D9 come from the review in [phoss-ap discussion #104](https://github.com/phax/phoss-ap/discussions/104).
-Decisions from D10 onwards come from the implementation planning and are marked **Proposed** until the
-maintainer confirms them.
+Decisions from D10 onwards come from the implementation planning. D11 to D13 were confirmed by the maintainer on
+2026-12-07; D10 and D14 are cockpit internal decisions of the project owner; D15 was moved to the backlog.
 
 ## Overview
 
@@ -16,12 +16,12 @@ maintainer confirms them.
 | D7  | Release cadence               | Independent releases; SNAPSHOT dependencies only during initial development | Decided |
 | D8  | User store                    | XML first (ph-oton default), SQL via `ph-oton-jdbc` later     | Decided   |
 | D9  | Internationalisation          | Translatable texts from the start                             | Decided   |
-| D10 | Identification of transactions| Internal transaction `ID`, not the SBDH instance ID           | Proposed  |
-| D11 | API version format            | `major.minor` API version, separate from the build version    | Proposed  |
-| D12 | API client                    | Own client module with its own DTOs, tolerant reader          | Proposed  |
-| D13 | Paged responses               | Envelope with total count and items in one response           | Proposed  |
-| D14 | Packaging                     | WAR plus Docker image; Jetty runner for development           | Proposed  |
-| D15 | API token                     | A dedicated read-only API token in phoss AP                   | Proposed  |
+| D10 | Identification of transactions| Internal transaction `ID`, not the SBDH instance ID           | Decided   |
+| D11 | API version format            | `major.minor` API version, separate from the build version    | Decided   |
+| D12 | API client                    | Own client module with its own DTOs, tolerant reader          | Decided   |
+| D13 | Paged responses               | Envelope with total count and items in one response           | Decided   |
+| D14 | Packaging                     | WAR plus Docker image; Jetty runner for development           | Decided   |
+| D15 | API token                     | A dedicated read-only API token in phoss AP                   | Backlog   |
 
 ## Decided
 
@@ -92,7 +92,7 @@ Components are designed translatable from the start, following the pattern of e.
 [`EEN16931TaxSchemeCode`](https://github.com/phax/en16931-basics/blob/main/src/main/java/com/helger/en16931/basics/codelist/EEN16931TaxSchemeCode.java):
 enums annotated with `@Translatable`, implementing `IHasDisplayText` and creating their texts with `TextHelper`.
 
-## Proposed
+## Planning decisions
 
 ### D10: Identify transactions by internal ID
 
@@ -109,6 +109,8 @@ phoss AP exposes an API version of the form `major.minor`, independent of the bu
   field, new enum value).
 * `major` is increased for incompatible changes.
 * A cockpit release declares the API major version it supports and the minimum minor version it needs.
+* `GET /api/info` returns the two parts as separate integers (`apiVersionMajor`, `apiVersionMinor`), see
+  [[phoss AP API Sketch Phase 1]].
 
 The build version alone is not suitable: it says nothing about compatibility, and SNAPSHOT builds share one version.
 
@@ -154,3 +156,5 @@ Today phoss AP has one shared API token (`phase4.api.requiredtoken`) which grant
 outbound submission and operational actions. A read-only cockpit should not hold a token that can send documents.
 Proposal: phoss AP gets an optional second token for read-only access that only grants `GET` requests below `/api/`.
 Until that exists, the cockpit works with the full token, and only calls `GET` endpoints.
+
+Status: moved to the backlog (2026-12-07) - not part of the current work.

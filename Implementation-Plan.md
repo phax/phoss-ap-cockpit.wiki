@@ -111,7 +111,7 @@ parallel.
 ### WP0: Requirements and design (this page)
 
 * Original proposal imported, requirements revised, decisions recorded
-* Open: confirmation of the proposed decisions D10 to D15
+* Decisions D10 to D14 confirmed, D15 in the backlog
 
 ### WP1: Project skeleton (cockpit)
 
@@ -125,7 +125,7 @@ parallel.
 
 ### WP2: phoss AP API extensions, Phase 1 (phoss-ap)
 
-* E1 to E6 from [[Required phoss AP API Extensions]], with manager methods, DTO extension and the
+* E1 to E6 as sketched in [[phoss AP API Sketch Phase 1]], with manager methods, DTO extension and the
   `received_dt` index migration for all four databases
 * Unit tests for the new manager methods, controller tests
 * phoss AP wiki: API Specification, News and noteworthy
@@ -154,7 +154,7 @@ parallel.
 
 * WP6: phoss AP API extensions Phase 2 (filter, sort, search, statistics, archive) and the matching UI
 * WP7: Outbound and MLS (Phase 3), in the same split: API first, then UI
-* Read-only API token in phoss AP (D15)
+* Backlog: read-only API token in phoss AP (D15)
 * German translation, user store in SQL
 
 ## Test environment

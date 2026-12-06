@@ -2,5 +2,6 @@
 * [[Requirements]]
 * [[Design Decisions]]
 * [[Required phoss AP API Extensions]]
+  * [[phoss AP API Sketch Phase 1]]
 * [[Implementation Plan]]
 * [[Requirements Proposal v0.1]]

@@ -12,5 +12,6 @@ The idea was started in [phoss-ap discussion #104](https://github.com/phax/phoss
 * [Requirements](Requirements) - the current, binding requirements
 * [Design Decisions](Design-Decisions) - what was decided, and why
 * [Required phoss AP API Extensions](Required-phoss-AP-API-Extensions) - what phoss AP has to offer for the cockpit
+  * [phoss AP API Sketch Phase 1](phoss-AP-API-Sketch-Phase-1) - class and endpoint level sketch of the Phase 1 API changes
 * [Implementation Plan](Implementation-Plan) - project structure and work packages
 * [Requirements Proposal v0.1](Requirements-Proposal-v0.1) - the original proposal, kept for reference

@@ -2,6 +2,7 @@ This page lists what the phoss AP REST API must offer so that the cockpit can wo
 (see [[Design Decisions]], D4 and D5). It compares the needs of each phase with the API of phoss AP
 0.15.0-SNAPSHOT and proposes the missing endpoints.
 
+Phase 1 is refined in [[phoss AP API Sketch Phase 1]].
 The proposals are a starting point for the work in the [phoss-ap](https://github.com/phax/phoss-ap) repository.
 Paths, parameter names and response fields are not final until they are implemented there.
 
@@ -46,7 +47,7 @@ Transactions are addressed by their internal `ID` (D10). Paged lists use the env
 
 | No | Endpoint | Response | Notes |
 |----|----------|----------|-------|
-| E1 | `GET /api/info` | `{ "apiVersion": "1.0", "buildVersion": "...", "buildTimestamp": "..." }` | API version as of D11. Authenticated, unlike `/management/status`, and not affected by `management.status.enabled` |
+| E1 | `GET /api/info` | `{ "apiVersionMajor": 1, "apiVersionMinor": 0, "buildVersion": "...", "buildTimestamp": "..." }` | API version as of D11. Authenticated, unlike `/management/status`, and not affected by `management.status.enabled` |
 | E2 | `GET /api/ops/inbound/transactions?offset=0&limit=25` | Envelope of `InboundTransactionResponse` | Active table, newest first. Replaces `history` + `size` for the cockpit. Parameter validation answers 400 instead of 500 |
 | E3 | `GET /api/ops/inbound/transactions/{ID}?includeArchive=true` | `InboundTransactionResponse` (extended, see below) | 404 if not found |
 | E4 | `GET /api/ops/inbound/transactions/{ID}/forwarding-attempts?includeArchive=true` | List of `{ ID, attemptDT, attemptStatus, errorCode, errorDetails }` | Oldest first |
@@ -102,4 +103,4 @@ forwarding attempts, sort by `createdDT`). The MLS SLA, circuit breaker and stat
 ## Read-only token
 
 See D15 in [[Design Decisions]]: an optional, separate API token in phoss AP that only grants `GET` requests
-below `/api/`.
+below `/api/`. This is in the backlog and not part of Phases 1 to 3.
