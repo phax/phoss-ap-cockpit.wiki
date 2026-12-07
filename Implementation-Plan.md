@@ -113,7 +113,7 @@ parallel.
 * Original proposal imported, requirements revised, decisions recorded
 * Decisions D10 to D14 confirmed, D15 in the backlog
 
-### WP1: Project skeleton (cockpit)
+### WP1: Project skeleton (cockpit) - done
 
 * Parent POM, both modules, licence headers, `.gitignore`, GitHub Actions build
 * README with "News and noteworthy", `CLAUDE.md`
@@ -122,6 +122,10 @@ parallel.
 * Text enum infrastructure, configuration loading
 * Jetty runner for development
 * Result: one can start the cockpit locally, log in and manage users. No phoss AP needed.
+* Status (2026-12-07): done. The dev server runs on http://localhost:8180/ (`RunInJettyCockpit`), so that it does
+  not clash with a local phoss AP on port 8080. There is only a secure area, no public area. To keep the API token
+  out of the UI, `application.properties` is not shown as a configuration file and the admin pages for
+  environment variables and system properties are removed. CI builds with Java 21 and 25.
 
 ### WP2: phoss AP API extensions, Phase 1 (phoss-ap)
 
