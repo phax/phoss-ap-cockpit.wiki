@@ -130,7 +130,7 @@ public ResponseEntity <PagedResponse <InboundTransactionResponse>> getInboundTra
                                                   limit,
                                                   nTotal,
                                                   nTotal,
-                                                  new ArrayList <> (aTxs.getAllMapped (InboundTransactionResponse::fromDomain))));
+                                                  aTxs.getAllMapped (InboundTransactionResponse::fromDomain)));
 }
 ```
 
