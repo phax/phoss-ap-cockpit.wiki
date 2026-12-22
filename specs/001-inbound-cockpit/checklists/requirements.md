@@ -36,5 +36,6 @@
 - Iteration 2 (2026-12-22): FR-005 resolved with option C - two lists, "Active" and "Archive", both with status and date range filters.
   Reason: phoss AP archives successfully completed inbound transactions shortly after completion, so without the archive list the first version could not answer "did document X arrive last week".
   This moves archive browsing from Phase 2 into this version; the wiki pages `Requirements.md`, `Required-phoss-AP-API-Extensions.md` and `phoss-AP-API-Sketch-Phase-1.md` must be updated accordingly.
+- Iteration 3 (2026-12-22): User Story 5 aligned with ph-oton-security - rights are predefined roles (FR-014), administration through the predefined administrators user group with all roles (FR-014a), "Change your password" page without forced change (FR-015a), reset/disable users and login throttling (FR-015b, FR-015c), audit of detail views and payload downloads (FR-016), no user token management but an HTTP test tool (FR-017a). Password policy moved to the backlog.
 - All items pass.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`.

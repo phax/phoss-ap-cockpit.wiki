@@ -97,11 +97,13 @@ Because the cockpit holds one writable phoss AP access, its own rights are the o
 
 **Acceptance Scenarios**:
 
-1. **Given** the first start of the cockpit, **When** it starts, **Then** a predefined administrator exists who must be able to change the initial password.
-2. **Given** an administrator, **When** they create users and assign them to groups with roles, **Then** these users only get the functions their roles allow.
-3. **Given** the configured AP is reachable and compatible, **When** the administrator opens the connection page, **Then** it shows the AP address, the AP version, the interface version and "compatible".
-4. **Given** the AP is unreachable, rejects the configured access, or offers an incompatible interface version, **When** the cockpit starts or the administrator checks the connection, **Then** the cause is shown clearly, and login and administration keep working while the data pages show an error.
-5. **Given** any page of the cockpit, **When** it is displayed or logged, **Then** the secret used to access the AP never appears.
+1. **Given** the first start of the cockpit, **When** it starts, **Then** a predefined administrator exists as member of the predefined administrators user group, which holds all roles; a change of the initial password is possible but not enforced.
+2. **Given** any logged-in user, **When** they open "Change your password", **Then** they can set a new password after entering the current one.
+3. **Given** an administrator, **When** they create users and assign them to user groups that hold some of the predefined roles, **Then** these users only get the functions their roles allow.
+4. **Given** an administrator, **When** they disable a user, **Then** that user can no longer log in and an existing session of that user ends.
+5. **Given** the configured AP is reachable and compatible, **When** the administrator opens the connection page, **Then** it shows the AP address, the AP version, the interface version and "compatible".
+6. **Given** the AP is unreachable, rejects the configured access, or offers an incompatible interface version, **When** the cockpit starts or the administrator checks the connection, **Then** the cause is shown clearly, and login and administration keep working while the data pages show an error.
+7. **Given** any page of the cockpit, **When** it is displayed or logged, **Then** the secret used to access the AP never appears.
 
 ---
 
@@ -134,10 +136,15 @@ Because the cockpit holds one writable phoss AP access, its own rights are the o
 - **FR-011**: Transactions MUST be identified by the AP's internal transaction identifier, not by the SBDH instance identifier (which is not unique).
 - **FR-012**: Users with the payload right MUST be able to download the received document of a transaction, byte-identical to what the AP stored; users without that right MUST neither see nor be able to use the download.
 - **FR-013**: The overview MUST show the number of inbound transactions held as active by the AP and the number of those still in processing.
-- **FR-014**: The cockpit MUST have its own users, user groups and roles, managed by administrators, with at least these rights: view inbound transactions; view payloads; administration (users, groups, roles, AP connection, audit, sessions).
-- **FR-015**: On first start, the cockpit MUST create a predefined administrator user with all rights.
-- **FR-016**: The cockpit MUST record an audit trail of user actions, login attempts and active sessions, visible to administrators.
+- **FR-014**: The cockpit MUST have its own users, user groups and roles, managed by administrators. The rights are predefined roles that administrators assign to user groups; users get roles only through their user groups. Administrators cannot define new rights. The predefined roles are: view inbound transactions; view payloads.
+- **FR-014a**: Administration (users, user groups, roles, AP connection, audit, sessions, login history, system information) MUST be available exactly to the members of the predefined administrators user group, which always holds all predefined roles.
+- **FR-015**: On first start, the cockpit MUST create a predefined administrator user, the predefined roles and the predefined user groups, and make the administrator a member of the administrators user group. A change of the initial password MUST NOT be enforced.
+- **FR-015a**: Every logged-in user MUST have a "Change your password" page to change their own password, entering the current password first.
+- **FR-015b**: Administrators MUST be able to reset the password of a user and to disable a user; a disabled user MUST NOT be able to log in.
+- **FR-015c**: Repeated failed logins MUST be slowed down, and a new login of a user MUST end that user's previous session.
+- **FR-016**: The cockpit MUST record an audit trail, visible to administrators, of: changes to users, user groups and roles; logins and login attempts; opening the detail view of a transaction; downloading a payload. Active sessions MUST be visible to administrators.
 - **FR-017**: The secret for accessing the AP MUST be configuration only and MUST never be shown in the UI or written to logs.
+- **FR-017a**: The administration MUST NOT offer user token management (the cockpit has no token based access). It MUST offer a tool to send a test HTTP request from the cockpit server, to check connectivity during initial setup.
 - **FR-018**: Status values MUST be shown with a translatable display text and colour; unknown status values MUST be shown as received.
 - **FR-019**: All UI texts MUST be translatable; English is the only language shipped in this version.
 - **FR-020**: Unknown additional fields and unknown values from a newer compatible AP MUST NOT break any page.
@@ -148,7 +155,7 @@ Because the cockpit holds one writable phoss AP access, its own rights are the o
 - **Forwarding attempt**: one try of the AP to hand a transaction to the backend. Belongs to exactly one inbound transaction; time, result (success or failed), error code, error details.
 - **Payload**: the received business document of a transaction, as stored by the AP.
 - **AP connection**: the one configured phoss AP instance; address, reachability, AP version, interface version, compatibility.
-- **Cockpit user, user group, role**: the cockpit's own access model; roles carry the rights of FR-014.
+- **Cockpit user, user group, role**: the cockpit's own access model; predefined roles carry the rights of FR-014, user groups bundle roles, users are members of user groups; the predefined administrators user group holds all roles.
 
 ## Success Criteria *(mandatory)*
 
@@ -166,7 +173,8 @@ Because the cockpit holds one writable phoss AP access, its own rights are the o
 
 - Users are service provider staff; the cockpit is an internal tool that is not exposed to the Internet.
 - The cockpit holds one phoss AP access secret that technically allows writing; the cockpit's own roles are the only separation between looking and acting. A read-only access in phoss AP is not part of this version (D15, backlog).
-- Default role set: an administrator role with all rights, a "transactions viewer" role, and a "payload viewer" role; the predefined administrator has all three. Finer roles come with later phases.
+- Predefined roles: "view inbound transactions" and "view payloads"; predefined user groups: administrators (all roles) and viewers ("view inbound transactions" only). Finer roles come with later phases.
+- A password policy (minimum length, character classes) is not part of this version; it stays in the backlog.
 - "In processing" means the statuses received, verification deferred, forwarding, forward failed, recovering and receive recovering - the same definition as phoss AP's existing in-processing list.
 - The reception date range is interpreted in the cockpit server's time zone, whole days, both ends included.
 - Default page size is 25, selectable up to 100.

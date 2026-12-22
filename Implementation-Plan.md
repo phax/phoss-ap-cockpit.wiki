@@ -147,6 +147,9 @@ parallel.
 * phoss AP connection page and compatibility check
 * Dashboard, inbound list (ON_DEMAND), inbound detail with forwarding attempts, payload download
 * Error display when phoss AP is not reachable or not compatible
+* Security per [[spec]] User Story 5: the predefined role "view payloads" in `CockpitSecurity`, assigned to the administrators user group; the "Change your password" page in the menu; the user token management page removed from the menu (`removeItemWithID`)
+* Audit entries (`AuditHelper`) for opening a transaction's detail view and for downloading a payload
+* Note: `PhotonSecurityManager` registers `UserModificationLogoutCallback` by default, so a user is logged out after changing their own password and when disabled or deleted - this is intended
 * Result: the Phase 1 success criteria in [[Requirements]] are met
 
 ### WP5: First release 0.1.0
@@ -161,6 +164,7 @@ parallel.
 * WP7: Outbound and MLS (Phase 3), in the same split: API first, then UI
 * Backlog: read-only API token in phoss AP (D15)
 * German translation, user store in SQL
+* Password policy for cockpit users (password constraints)
 
 ## Test environment
 
