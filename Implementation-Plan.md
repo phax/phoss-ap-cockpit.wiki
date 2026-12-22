@@ -133,6 +133,7 @@ parallel.
   `received_dt` index migration for all four databases
 * Unit tests for the new manager methods, controller tests
 * phoss AP wiki: API Specification, News and noteworthy
+* Target version: phoss AP 0.16.0 (not 0.15.2)
 * Result: a phoss AP SNAPSHOT that offers API version 1.0
 
 ### WP3: API client (cockpit)

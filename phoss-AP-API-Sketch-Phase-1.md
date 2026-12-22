@@ -2,6 +2,7 @@ This page sketches the phoss AP changes for Phase 1 of the cockpit (work package
 It refines endpoints E1 to E6 of [[Required phoss AP API Extensions]] down to classes, method signatures and SQL,
 based on the phoss AP 0.15.0-SNAPSHOT sources. It is a sketch for the implementation in the
 [phoss-ap](https://github.com/phax/phoss-ap) repository, not code that exists.
+The changes target phoss AP 0.16.0; they are not part of 0.15.2.
 
 Decisions applied: D10 (internal `ID`), D11 (API version), D12 (the cockpit parses JSON itself, so field names
 are the contract), D13 (paged envelope). See [[Design Decisions]].
@@ -30,7 +31,7 @@ In `CPhossAP` (`phoss-ap-api`):
 /**
  * The major version of the HTTP API. Increased for incompatible changes of existing endpoints.
  *
- * @since 0.15.0
+ * @since 0.16.0
  */
 public static final int API_VERSION_MAJOR = 1;
 
@@ -38,7 +39,7 @@ public static final int API_VERSION_MAJOR = 1;
  * The minor version of the HTTP API. Increased for every backwards compatible addition (endpoint, optional
  * parameter, response field, enum value). Reset to 0 when the major version increases.
  *
- * @since 0.15.0
+ * @since 0.16.0
  */
 public static final int API_VERSION_MINOR = 0;
 ```
@@ -76,7 +77,7 @@ Response:
 {
   "apiVersionMajor": 1,
   "apiVersionMinor": 0,
-  "buildVersion": "0.15.0",
+  "buildVersion": "0.16.0",
   "buildTimestamp": "2026-12-06T21:54:20Z"
 }
 ```
@@ -154,7 +155,7 @@ public ResponseEntity <PagedResponse <InboundTransactionResponse>> getInboundTra
  * @param sID
  *        The internal transaction ID. May be <code>null</code>.
  * @return <code>null</code> if no such transaction exists in either table.
- * @since 0.15.0
+ * @since 0.16.0
  */
 @Nullable
 IInboundTransaction getByIDIncludingArchive (@Nullable String sID);
@@ -209,7 +210,7 @@ Mapped in `fromDomain` from `IInboundTransaction`; all may be `null`:
  * @param sInboundTransactionID
  *        The parent inbound transaction ID. Never <code>null</code>.
  * @return A list of attempts. Never <code>null</code> but may be empty.
- * @since 0.15.0
+ * @since 0.16.0
  */
 @NonNull
 ICommonsList <IInboundForwardingAttempt> getByTransactionIDIncludingArchive (@NonNull String sInboundTransactionID);
@@ -270,7 +271,7 @@ endpoints.
 /**
  * @return The number of active inbound transactions that are still being processed, i.e. the number of entries
  *         {@link #getAllInProcessing()} would return.
- * @since 0.15.0
+ * @since 0.16.0
  */
 @Nonnegative
 long getInProcessingCount ();
@@ -297,12 +298,13 @@ public ResponseEntity <InboundStatisticsResponse> getInboundStatistics ()
 
 Phase 2 adds `countPerStatus` and range counts as further fields - additive, so a minor API version bump.
 
-## Flyway migration V9
+## Flyway migration V12
 
-New index for the default sort order of E2, one file per database:
+New index for the default sort order of E2, one file per database.
+V9 to V11 are already used (`V9__Claim`, `V10__TableCharset`, `V11__AdditionalIndexes`), so V12 is the next free version at the time of writing; check it again when WP2 starts.
 
 ```sql
--- V9__InboundReceivedIndex.sql (same statement for PostgreSQL, MySQL, DB2 and H2)
+-- V12__InboundReceivedIndex.sql (same statement for PostgreSQL, MySQL, DB2 and H2)
 CREATE INDEX idx_inbound_received_dt ON inbound_transaction (received_dt);
 ```
 

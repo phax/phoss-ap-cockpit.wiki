@@ -1,0 +1,177 @@
+# Feature Specification: Read-only inbound cockpit (first version)
+
+**Feature Branch**: `001-inbound-cockpit` (no branch created; the spec lives in the wiki repository)
+
+**Created**: 2026-12-22
+
+**Status**: Draft
+
+**Input**: User description: "with the handoff section of decision.md as input." - i.e. the handoff of `.specify/assessments/read-only-ui/decision.md` (verdict go, Option B of `concept.md`).
+
+The implementation lives in `../phoss-ap-cockpit`; the additions to phoss AP are made in `../phoss-ap` for phoss AP 0.16.0.
+Decisions D1 to D14 in [Design Decisions](../../Design-Decisions.md) are fixed input.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Find received documents and their state (Priority: P1)
+
+A member of the service provider's staff logs into the cockpit and gets a list of the documents their phoss AP received, newest first.
+There are two lists: "Active" for the documents the AP is still handling (in processing, recently received, failed and not yet closed), and "Archive" for the documents the AP has completed and archived.
+In either list they narrow it down by status and by a reception date range, page through it, and see for each document when it was received, who sent it, to whom, which kind of document it is and in which state it is.
+
+**Why this priority**: This answers the core question "did it arrive, and in which state is it?" without API calls or SQL.
+With a couple of thousand transactions, the list is only usable together with the filters.
+
+**Independent Test**: With a phoss AP that has received documents in different states and on different days, a user filters by "forward failed" and by yesterday's date and sees exactly the matching documents with correct counts.
+
+**Acceptance Scenarios**:
+
+1. **Given** a logged-in user with the right to view transactions, **When** they open the inbound list, **Then** they see the received documents newest first, one page at a time, with the total number of documents.
+2. **Given** the inbound list, **When** the user selects one or more statuses, **Then** only documents in these statuses are listed and the shown count is the number of matching documents.
+3. **Given** the inbound list, **When** the user enters a reception date range, **Then** only documents received within that range (both ends included) are listed.
+4. **Given** status and date filters, **When** both are set, **Then** only documents matching both are listed.
+5. **Given** a document was received and successfully completed last week, **When** the user opens the "Archive" list with last week's date range, **Then** the document is listed.
+6. **Given** one of the two lists with filters set, **When** the user switches to the other list, **Then** the same filters are applied there.
+7. **Given** the list is shown, **When** new documents arrive in the meantime, **Then** they appear only after the user refreshes the list (no automatic update).
+8. **Given** a status value that the cockpit does not know (from a newer phoss AP), **When** the list shows such a document, **Then** the raw status value is shown instead of failing.
+
+---
+
+### User Story 2 - Inspect one document in detail (Priority: P1)
+
+From the list, the user opens one document and sees all of its details: identifiers, sender, receiver, document and process type, timestamps, size, status, country code of the end user, the signing certificate's name and the message level response information.
+They also see every forwarding attempt to the backend with time, result, error code and error details.
+
+**Why this priority**: "What happened to it?" is the second half of the core question; the forwarding attempts explain why a document is stuck or failed.
+
+**Independent Test**: For a document with two failed and one successful forwarding attempt, the detail view shows all its metadata and the three attempts in chronological order with their error details.
+
+**Acceptance Scenarios**:
+
+1. **Given** the inbound list, **When** the user opens a document, **Then** its detail view shows all metadata the AP provides for it and the list of forwarding attempts in chronological order.
+2. **Given** a document without forwarding attempts, **When** its detail view is opened, **Then** it states that there are no attempts.
+3. **Given** an archived document, **When** the user opens its detail view from the "Archive" list or from a link saved while it was still active, **Then** the details and attempts are shown, marked as archived.
+4. **Given** an identifier of a document that does not exist, **When** the detail view is requested, **Then** a clear "not found" message is shown.
+
+---
+
+### User Story 3 - Download the received payload (Priority: P2)
+
+A user who has the additional right to see document content downloads the received business document from the detail view, to check its content.
+
+**Why this priority**: Needed to clarify content questions, but it exposes business documents (possibly personal data), so it is a separate right and less frequent than the lookups in P1.
+
+**Independent Test**: A user with the payload right downloads the document and gets byte-identical content to what the AP stored; a user without the right does not see the download option and is refused when calling it directly.
+
+**Acceptance Scenarios**:
+
+1. **Given** a user with the payload right, **When** they choose download in the detail view, **Then** they receive the document exactly as stored by the AP.
+2. **Given** a user without the payload right, **When** they open the detail view, **Then** no download option is shown, and a direct download request is refused.
+3. **Given** the stored document is missing in the AP, **When** the download is requested, **Then** a clear "content not available" message is shown.
+
+---
+
+### User Story 4 - See the overall state at a glance (Priority: P2)
+
+After login, the user lands on an overview that shows how many inbound documents are currently held by the AP and how many of them are still in processing.
+
+**Why this priority**: A quick health impression; the details come from the list.
+
+**Independent Test**: With a known set of documents in the AP, the overview shows the matching two numbers.
+
+**Acceptance Scenarios**:
+
+1. **Given** a logged-in user with the right to view transactions, **When** they open the overview, **Then** they see the number of documents held by the AP and the number still in processing.
+2. **Given** the AP is not reachable, **When** the overview is opened, **Then** an understandable error is shown instead of numbers.
+
+---
+
+### User Story 5 - Administer users, roles and the AP connection (Priority: P1)
+
+An administrator manages the cockpit's users, user groups and roles, and checks the connection to the phoss AP instance: which AP it is connected to, whether it is reachable, which version it runs and whether that version is compatible with the cockpit.
+
+**Why this priority**: Without users, rights and a working, compatible connection, none of the other stories can be used safely.
+Because the cockpit holds one writable phoss AP access, its own rights are the only separation between looking and acting.
+
+**Independent Test**: An administrator creates a user with only the right to view transactions; that user can use stories 1, 2 and 4 but not 3 or the administration. Against an incompatible AP, the connection check reports the incompatibility.
+
+**Acceptance Scenarios**:
+
+1. **Given** the first start of the cockpit, **When** it starts, **Then** a predefined administrator exists who must be able to change the initial password.
+2. **Given** an administrator, **When** they create users and assign them to groups with roles, **Then** these users only get the functions their roles allow.
+3. **Given** the configured AP is reachable and compatible, **When** the administrator opens the connection page, **Then** it shows the AP address, the AP version, the interface version and "compatible".
+4. **Given** the AP is unreachable, rejects the configured access, or offers an incompatible interface version, **When** the cockpit starts or the administrator checks the connection, **Then** the cause is shown clearly, and login and administration keep working while the data pages show an error.
+5. **Given** any page of the cockpit, **When** it is displayed or logged, **Then** the secret used to access the AP never appears.
+
+---
+
+### Edge Cases
+
+- The AP is reachable at start but becomes unreachable later: every data page shows an error for that request; the next request tries again.
+- The AP is upgraded to a newer version with an interface version outside the supported range while the cockpit runs: the next connection check (at least on start and on demand) reports it.
+- A filter matches no documents: an empty list with count 0 and a hint that filters are active.
+- A date range with the start after the end: the user is told that the range is invalid; nothing is queried.
+- A document moves to the archive while the user is paging: it disappears from the "Active" list on the next refresh and appears in the "Archive" list; its detail view still works.
+- The AP deletes old archived documents after its configured retention: they disappear from the "Archive" list, and their detail view reports "not found".
+- Unknown additional data fields from a newer AP are ignored.
+- Very large payloads: the download does not require the whole document to be held in the cockpit's memory at once (assumption, see Assumptions).
+- Session expiry during work: the user is sent to the login page and back afterwards.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: The cockpit MUST only read data from phoss AP; no function of this version may change data in phoss AP or trigger processing there.
+- **FR-002**: The cockpit MUST connect to exactly one configured phoss AP instance.
+- **FR-003**: The cockpit MUST check on start and on administrator request whether the AP's interface version is in the range the cockpit supports, and MUST show the result (reachable, AP version, interface version, compatible or not, cause of failure).
+- **FR-004**: If the AP is unreachable, rejects the access or is incompatible, login and administration MUST keep working and data pages MUST show an understandable error instead of data.
+- **FR-005**: The cockpit MUST offer two inbound lists: "Active" (the transactions the AP still holds as active: in processing, recently received, failed and not yet closed) and "Archive" (the transactions the AP has moved to its archive). Each shows its transactions newest reception first, one page at a time, with the number of matching documents. The user MUST be able to switch between the two lists.
+- **FR-006**: The inbound list MUST show per document: reception date and time, SBDH instance identifier, sender, receiver, document type identifier (raw), and status as a coloured label.
+- **FR-007**: Users MUST be able to filter both inbound lists by one or more statuses and by a reception date range; both filters combine with AND. Filters set in one list MUST be kept when switching to the other.
+- **FR-008**: Paging, filtering and counting MUST be done by phoss AP; the cockpit MUST NOT load complete lists to filter or count them itself.
+- **FR-009**: The inbound list MUST only refresh on user request.
+- **FR-010**: The detail view MUST show all metadata that phoss AP provides for one inbound transaction and all of its forwarding attempts (time, result, error code, error details) in chronological order, for active and archived transactions.
+- **FR-011**: Transactions MUST be identified by the AP's internal transaction identifier, not by the SBDH instance identifier (which is not unique).
+- **FR-012**: Users with the payload right MUST be able to download the received document of a transaction, byte-identical to what the AP stored; users without that right MUST neither see nor be able to use the download.
+- **FR-013**: The overview MUST show the number of inbound transactions held as active by the AP and the number of those still in processing.
+- **FR-014**: The cockpit MUST have its own users, user groups and roles, managed by administrators, with at least these rights: view inbound transactions; view payloads; administration (users, groups, roles, AP connection, audit, sessions).
+- **FR-015**: On first start, the cockpit MUST create a predefined administrator user with all rights.
+- **FR-016**: The cockpit MUST record an audit trail of user actions, login attempts and active sessions, visible to administrators.
+- **FR-017**: The secret for accessing the AP MUST be configuration only and MUST never be shown in the UI or written to logs.
+- **FR-018**: Status values MUST be shown with a translatable display text and colour; unknown status values MUST be shown as received.
+- **FR-019**: All UI texts MUST be translatable; English is the only language shipped in this version.
+- **FR-020**: Unknown additional fields and unknown values from a newer compatible AP MUST NOT break any page.
+
+### Key Entities *(include if feature involves data)*
+
+- **Inbound transaction**: one document received by the AP. Internal identifier, SBDH instance identifier, incoming AS4 message identifier, sender, receiver, document type, process, end user country code, timestamps (AS4 timestamp, received, completed), size, hash, status, signing certificate name, message level response information, active or archived.
+- **Forwarding attempt**: one try of the AP to hand a transaction to the backend. Belongs to exactly one inbound transaction; time, result (success or failed), error code, error details.
+- **Payload**: the received business document of a transaction, as stored by the AP.
+- **AP connection**: the one configured phoss AP instance; address, reachability, AP version, interface version, compatibility.
+- **Cockpit user, user group, role**: the cockpit's own access model; roles carry the rights of FR-014.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: A user finds a specific received document among a couple of thousand, active or archived, by status and date and opens its details in under 1 minute, without API calls or SQL.
+- **SC-002**: For any transaction, the detail view shows the same metadata and forwarding attempts as the AP holds (verified on a test set covering every status).
+- **SC-003**: List pages, including filtered ones, are shown within 2 seconds for a couple of thousand transactions in the AP.
+- **SC-004**: A user without the payload right cannot obtain document content by any means the cockpit offers (verified by test).
+- **SC-005**: An incompatible or unreachable AP is reported to the administrator with its cause in 100% of the tested failure cases (unreachable, wrong access secret, too old, too new).
+- **SC-006**: phoss AP behaves unchanged whether a cockpit is connected or not.
+- **SC-007**: Within three months after the first release, at least one operator from the non-public demand uses the cockpit in operation and gives feedback.
+
+## Assumptions
+
+- Users are service provider staff; the cockpit is an internal tool that is not exposed to the Internet.
+- The cockpit holds one phoss AP access secret that technically allows writing; the cockpit's own roles are the only separation between looking and acting. A read-only access in phoss AP is not part of this version (D15, backlog).
+- Default role set: an administrator role with all rights, a "transactions viewer" role, and a "payload viewer" role; the predefined administrator has all three. Finer roles come with later phases.
+- "In processing" means the statuses received, verification deferred, forwarding, forward failed, recovering and receive recovering - the same definition as phoss AP's existing in-processing list.
+- The reception date range is interpreted in the cockpit server's time zone, whole days, both ends included.
+- Default page size is 25, selectable up to 100.
+- Payload download is streamed through the cockpit; the browser never talks to phoss AP directly.
+- Users log in with login name and password; the cockpit keeps its users locally (D8).
+- Out of scope for this version: filters by sender, receiver and document type, free text search, more sort columns, per-status and per-date counters, outbound, MLS, circuit breakers, AP status page, operational actions, several AP instances, Peppol Reporting views, German translation, SQL user store.
+- "Archive" means the archive of phoss AP: since phoss AP archives successfully completed transactions shortly after completion (and failed ones after closing or a delay), most documents are found there. The cockpit keeps no copy of its own.
+- Dependency: phoss AP 0.16.0 offers the needed read functions (interface version, filtered paged list of active and of archived transactions, single transaction including archive, forwarding attempts, payload by internal identifier, counters).
