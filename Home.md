@@ -9,11 +9,17 @@ The idea was started in [phoss-ap discussion #104](https://github.com/phax/phoss
 
 ## Table of Contents
 
-* [Requirements](Requirements) - the current, binding requirements
-* [Design Decisions](Design-Decisions) - what was decided, and why
-* [Required phoss AP API Extensions](Required-phoss-AP-API-Extensions) - what phoss AP has to offer for the cockpit
-  * [phoss AP API Sketch Phase 1](phoss-AP-API-Sketch-Phase-1) - class and endpoint level sketch of the Phase 1 API changes
-* [Implementation Plan](Implementation-Plan) - project structure and work packages
-* Specifications
-  * [[001 Read-only inbound cockpit|spec]] - first version: active and archived inbound lists with filters, detail view, payload download, roles (`specs/001-inbound-cockpit/spec.md`)
-* [Requirements Proposal v0.1](Requirements-Proposal-v0.1) - the original proposal, kept for reference
+The documentation is split into three parts:
+what the cockpit does and why (here), how it is built (in the code repository), and how to use it (here, from the first release on).
+
+* Specification
+  * [[Specification]] - the binding specification: goal, phases, the detailed Phase 1 specification, non-functional requirements
+  * [[Design Decisions]] - what was decided, and why
+  * [[Required phoss AP API Extensions]] - what phoss AP has to offer for the cockpit
+    * [[phoss AP API Sketch Phase 1]] - class and endpoint level sketch of the Phase 1 API changes
+* Plan
+  * [Implementation plan](https://github.com/phax/phoss-ap-cockpit/blob/main/docs/plan.md) - project structure and work packages, in the code repository
+* User documentation
+  * Follows with the first release (installation, configuration, users and roles, working with the inbound lists)
+* History
+  * [[Requirements Proposal v0.1]] - the original proposal, kept for reference

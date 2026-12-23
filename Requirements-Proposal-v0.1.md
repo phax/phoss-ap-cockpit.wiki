@@ -1,7 +1,7 @@
 > **Status: historical input document.** This is the original requirements proposal by Carlos
 > (@cacerescarlos), posted on 2026-10-19 in [phoss-ap discussion #104](https://github.com/phax/phoss-ap/discussions/104).
 > It is kept unchanged for reference. Several decisions in it were revised in the review that followed -
-> see [[Requirements]] for the current, binding version and [[Design Decisions]] for what changed and why.
+> see [[Specification]] for the current, binding version and [[Design Decisions]] for what changed and why.
 
 ## Goal
 

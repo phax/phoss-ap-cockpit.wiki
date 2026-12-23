@@ -1,4 +1,4 @@
-This page sketches the phoss AP changes for Phase 1 of the cockpit (work package WP2 in the [[Implementation Plan]]).
+This page sketches the phoss AP changes for Phase 1 of the cockpit (work package WP2 in the [implementation plan](https://github.com/phax/phoss-ap-cockpit/blob/main/docs/plan.md)).
 It refines endpoints E1 to E6 of [[Required phoss AP API Extensions]] down to classes, method signatures and SQL,
 based on the phoss AP 0.15.0-SNAPSHOT sources. It is a sketch for the implementation in the
 [phoss-ap](https://github.com/phax/phoss-ap) repository, not code that exists.
@@ -12,10 +12,12 @@ are the contract), D13 (paged envelope). See [[Design Decisions]].
 | Area | Module | Change |
 |------|--------|--------|
 | API version constants | `phoss-ap-api` | `CPhossAP.API_VERSION_MAJOR`, `CPhossAP.API_VERSION_MINOR` |
+| Shared libraries (prerequisite) | ph-commons, ph-db | S1 to S3, see [Shared building blocks](#shared-building-blocks-prerequisite) |
 | DTOs | `phoss-ap-api` | New `ApiInfoResponse`, `PagedResponse <T>`, `InboundForwardingAttemptResponse`, `InboundStatisticsResponse`; additive fields in `InboundTransactionResponse` |
-| Manager interfaces | `phoss-ap-api` | 3 new methods |
-| JDBC implementations | `phoss-ap-db` | Implementations of the 3 methods |
-| Flyway | `phoss-ap-db` | `V9__InboundReceivedIndex.sql` for PostgreSQL, MySQL, DB2, H2 |
+| Filter | `phoss-ap-api` | New `InboundTransactionFilter` |
+| Manager interfaces | `phoss-ap-api` | 5 new methods |
+| Column enum and JDBC implementations | `phoss-ap-db` | New `EInboundTransactionColumn`; implementations of the 5 methods |
+| Flyway | `phoss-ap-db` | `V12__InboundReceivedIndex.sql` for PostgreSQL, MySQL, DB2, H2 |
 | Controllers | `phoss-ap-webapp` | New `InfoController`; 5 new methods in `OperationsController` |
 | Docs | phoss AP wiki | API Specification, News and noteworthy |
 
@@ -86,9 +88,190 @@ Two integer fields instead of one `"1.0"` string, so that no client has to parse
 The cockpit accepts phoss AP if `apiVersionMajor` equals its supported major and `apiVersionMinor` is at least its
 required minor.
 
-## E2: Paged list of inbound transactions
+## Shared building blocks (prerequisite)
 
-### Envelope DTO
+phoss SMP already has server side paging, sorting and free text search for DataTables in ON_DEMAND mode.
+E2 reuses it instead of building a second variant.
+What exists today:
+
+| Building block | Location | Used by |
+|----------------|----------|---------|
+| `IPagingSpec`, `PagingSpec`, `SortField` | ph-commons `ph-collection`, `com.helger.collection.paging` | SMP managers, ph-oton DataTables |
+| `DBPagingHelper`, `IDBColumnNameResolver` | ph-db `ph-db-api`, `com.helger.db.api.paging` (since 8.4.2) | SMP SQL backend |
+| `ITableColumn`, `TableColumnHelper`, `SortColumn` | ph-commons `ph-collection`, `com.helger.collection.paging` (since 12.9.5, before in ph-oton-core) | SMP column enums (`ESMPServiceGroupColumn` etc.) |
+| `IDBTableColumn`, `DBTableColumnHelper`, `DBSearchCondition` | ph-db `ph-db-api`, `com.helger.db.api.paging` (since 8.5.6, before in `SMPJDBCQueryHelper` of phoss SMP) | SMP SQL backend |
+| `DataTablesOnDemandRequest` / `...Result` / `IDataTablesOnDemandDataProvider` | ph-oton `ph-oton-datatables` | SMP pages, later the cockpit |
+
+phoss AP could not use the column types while they were in `ph-oton-core` (phoss AP does not depend on it) and in `SMPJDBCQueryHelper` (SMP internal).
+They were therefore extracted (done, not yet released):
+
+* **S1 (ph-commons 12.9.5)**: moved `ITableColumn`, `SortColumn` and `TableColumnHelper` from `ph-oton-core` to `ph-collection` (`com.helger.collection.paging`), next to `IPagingSpec`.
+  They only use ph-commons types.
+  The ph-oton types stay as deprecated subtypes respectively delegates for one release.
+* **S2 (ph-db 8.5.6)**: moved the database independent parts of `SMPJDBCQueryHelper` to `ph-db-api` (`com.helger.db.api.paging`):
+  * `IDBTableColumn <DATATYPE> extends ITableColumn <DATATYPE>` with `getAllSQLColumnNames ()` - the SQL part of `ISMPTableColumn`, which then extends it and only adds the MongoDB field names.
+  * `DBTableColumnHelper` with `LIKE_ESCAPE_CHAR`, `getLikePattern (String)`, `DBSearchCondition` / `createSearchCondition (IDBTableColumn [], String)`, `createColumnNameResolver (IDBTableColumn [])` and `getOrderByAndPagingClause (EDatabaseSystemType, IDBTableColumn [], IPagingSpec)` (the latter using `DBPagingHelper` with the default sort fields of the columns).
+  * `SMPJDBCQueryHelper` delegates to it; the LOB, "exists any row" and string concatenation helpers can move along, but nothing in phoss AP needs them.
+* **S3 (ph-commons 12.9.5)**: `ESortOrder` has the IDs `asc` and `desc` (`getID ()`, `getFromIDOrNull (String)`), and `SortField` has a string form for HTTP parameters (`receiveddt:desc`) with `getAsString ()` and `parseOrNull (String)`, so that the cockpit client and the phoss AP controller use the same format.
+  The sort order is optional when parsing (`receiveddt` means ascending).
+
+phoss AP 0.16.0 therefore needs at least ph-commons 12.9.5 and ph-db 8.5.6, and does not need ph-oton-core.
+ph-oton 10.11.1 deprecates its old types for removal; phoss SMP 8.9.0 already uses the new ones.
+
+## E2: Paged, filtered and searchable list of inbound transactions
+
+One endpoint serves both lists of the cockpit ("Active" and "Archive"), with paging, sorting, a free text search and the filters by status and reception date.
+
+### Column enum
+
+In `phoss-ap-db` (it carries SQL column names, so it does not belong to `phoss-ap-api`), modelled on `ESMPServiceGroupColumn`.
+The IDs are part of the API contract (sort field names) and are documented in the phoss AP API specification.
+
+```java
+public enum EInboundTransactionColumn implements IDBTableColumn <IInboundTransaction>
+{
+  RECEIVED_DT ("receiveddt", "received_dt", true, false, ESortOrder.DESCENDING, x -> x.getReceivedDT ().toString ()),
+  SBDH_INSTANCE_ID ("sbdhinstanceid", "sbdh_instance_id", false, true, null, IInboundTransaction::getSbdhInstanceID),
+  AS4_MESSAGE_ID ("as4messageid", "as4_message_id", false, true, null, IInboundTransaction::getAS4MessageID),
+  SENDER_ID ("senderid", "sender_id", false, true, null, IInboundTransaction::getSenderID),
+  RECEIVER_ID ("receiverid", "receiver_id", false, true, null, IInboundTransaction::getReceiverID),
+  DOC_TYPE_ID ("doctypeid", "doc_type_id", false, true, null, IInboundTransaction::getDocTypeID);
+
+  // fields, constructor and getters exactly like ESMPServiceGroupColumn
+}
+```
+
+* Searchable: SBDH instance ID, AS4 message ID, sender, receiver, document type - matched as "contains, ignoring case".
+* Sortable in Phase 1: only the reception date (default order: newest first), because it is the only indexed one.
+  More sortable columns are a flag in the enum plus an index (Phase 2).
+* The value providers use the existing getters of `IInboundTransaction`; they are only needed for in-memory sorting and searching (`TableColumnHelper`), the SQL backend uses the column names.
+
+### Filter
+
+In `phoss-ap-api`, immutable, everything optional except the table:
+
+```java
+@Immutable
+public final class InboundTransactionFilter
+{
+  private final boolean m_bArchive;
+  private final ICommonsSet <EInboundStatus> m_aStatuses;   // empty = all
+  private final OffsetDateTime m_aReceivedFrom;             // inclusive, may be null
+  private final OffsetDateTime m_aReceivedTo;               // exclusive, may be null
+  // constructor, getters
+
+  // No status, date or search restriction - used for the total count
+  public static InboundTransactionFilter allOf (final boolean bArchive) { ... }
+}
+```
+
+### Manager
+
+`IInboundTransactionManager`, the same shape as `ISMPServiceGroupManager.getAllSMPServiceGroups (eFilter, aPagingSpec, sSearchText)`:
+
+```java
+/**
+ * Get one page of the inbound transactions matching the filter and the search text.
+ *
+ * @param aFilter
+ *        The filter, including the choice between the active and the archive table. May not be <code>null</code>.
+ * @param aPagingSpec
+ *        The paging specification. Sort fields are resolved via EInboundTransactionColumn - unknown or non-sortable
+ *        field names are ignored, because they come from a client. May not be <code>null</code>.
+ * @param sSearchText
+ *        The free text to search for in all searchable columns, ignoring case. May be <code>null</code> or empty.
+ * @return Never <code>null</code> but maybe empty.
+ * @since 0.16.0
+ */
+@NonNull
+@ReturnsMutableCopy
+ICommonsList <IInboundTransaction> getAllTransactions (@NonNull InboundTransactionFilter aFilter,
+                                                       @NonNull IPagingSpec aPagingSpec,
+                                                       @Nullable String sSearchText);
+
+/**
+ * @return The number of inbound transactions matching the filter and the search text.
+ * @since 0.16.0
+ */
+@Nonnegative
+long getTransactionCount (@NonNull InboundTransactionFilter aFilter, @Nullable String sSearchText);
+```
+
+Implementation in `InboundTransactionManagerJdbc` (the database type is already passed to its constructor):
+
+```java
+final ICommonsList <Object> aParams = new CommonsArrayList <> ();
+final String sWhere = _getWhereClause (aFilter, sSearchText, aParams);   // status IN (...), received_dt range,
+                                                                         // DBTableColumnHelper.createSearchCondition
+final String sSQL = "SELECT " +
+                    COLS +
+                    " FROM " +
+                    (aFilter.isArchive () ? m_sTableName + "_archive" : m_sTableName) +
+                    sWhere +
+                    DBTableColumnHelper.getOrderByAndPagingClause (m_eDBType,
+                                                                   EInboundTransactionColumn.values (),
+                                                                   aPagingSpec);
+```
+
+* All values are prepared statement parameters; only column names from the enum and the fixed status list reach the SQL text.
+* `DBPagingHelper` produces `LIMIT/OFFSET` for MySQL and `OFFSET ... FETCH` for DB2, H2 and PostgreSQL, unlike the existing `getAllTransactions (offset, limit)`, which uses `LIMIT/OFFSET` for every database.
+* The search is `LOWER(col) LIKE ? ESCAPE '!'` over five columns, which uses no index.
+  This is acceptable for a couple of thousand rows; the archive is bounded by the cleanup retention.
+* The existing `getAllTransactions (int, int)` and `getTransactionCount ()` stay for `/inbound/history` and `/inbound/size`.
+
+### Endpoint
+
+In `OperationsController`:
+
+```java
+@GetMapping ("/inbound/transactions")
+public ResponseEntity <PagedResponse <InboundTransactionResponse>> getInboundTransactions (
+    @RequestParam (name = "archive", defaultValue = "false") final boolean bArchive,
+    @RequestParam (name = "offset", defaultValue = "0") final int offset,
+    @RequestParam (name = "limit", defaultValue = "25") final int limit,
+    @RequestParam (name = "sort", required = false) final List <String> aSort,
+    @RequestParam (name = "search", required = false) final String sSearch,
+    @RequestParam (name = "status", required = false) final List <String> aStatusIDs,
+    @RequestParam (name = "receivedFrom", required = false) final String sReceivedFrom,
+    @RequestParam (name = "receivedTo", required = false) final String sReceivedTo)
+{
+  if (offset < 0 || limit < 1 || limit > MAX_PAGE_SIZE)
+    return ResponseEntity.badRequest ().build ();
+
+  // Unknown status IDs and unparsable date times -> 400; unknown sort fields are ignored by the resolver
+  final InboundTransactionFilter aFilter = ...;
+  final ICommonsList <SortField> aSortFields = new CommonsArrayList <> ();
+  if (aSort != null)
+    for (final String sSort : aSort)
+    {
+      // Unparsable values are ignored like unknown sort fields
+      final SortField aSortField = SortField.parseOrNull (sSort);
+      if (aSortField != null)
+        aSortFields.add (aSortField);
+    }
+  final PagingSpec aPagingSpec = new PagingSpec (offset, limit, aSortFields);
+
+  final IInboundTransactionManager aTxMgr = APJdbcMetaManager.getInboundTransactionMgr ();
+  final long nTotal = aTxMgr.getTransactionCount (InboundTransactionFilter.allOf (bArchive), null);
+  final long nFiltered = aTxMgr.getTransactionCount (aFilter, sSearch);
+  final var aTxs = aTxMgr.getAllTransactions (aFilter, aPagingSpec, sSearch);
+  return ResponseEntity.ok (new PagedResponse <> (offset,
+                                                  limit,
+                                                  nTotal,
+                                                  nFiltered,
+                                                  aTxs.getAllMapped (InboundTransactionResponse::fromDomain)));
+}
+```
+
+Example: `GET /api/ops/inbound/transactions?archive=true&offset=0&limit=25&sort=receiveddt:desc&search=9915:test&status=forwarded&receivedFrom=2026-12-01T00:00:00Z`
+
+* `sort` uses the string form of S3 (`<column ID>:asc|desc`, see `SortField.getAsString ()`), repeatable.
+* `MAX_PAGE_SIZE = 1000`, a constant in the controller. The DataTables page sizes of the cockpit are at most 100.
+* `totalCount` counts the chosen table without filter and search, `filteredCount` with them - exactly the two numbers of `DataTablesOnDemandResult`.
+* Count and page are separate statements, not one database transaction; a transaction arriving in between makes the counts off by one for one refresh. This is accepted for a monitoring view.
+* The existing `/inbound/history` and `/inbound/size` stay unchanged.
+
+### PagedResponse envelope
 
 Generic, reused for outbound in Phase 3:
 
@@ -100,9 +283,9 @@ public class PagedResponse <T>
   private long offset;
   @Schema (description = "Maximum number of items requested")
   private int limit;
-  @Schema (description = "Number of items in the list, without any filter")
+  @Schema (description = "Number of items in the list, without filter and search")
   private long totalCount;
-  @Schema (description = "Number of items matching the filter. Equal to totalCount if no filter is applied")
+  @Schema (description = "Number of items matching filter and search. Equal to totalCount if neither is applied")
   private long filteredCount;
   @Schema (description = "The items of this page")
   private List <T> items;
@@ -110,36 +293,11 @@ public class PagedResponse <T>
 }
 ```
 
-### Endpoint
+### Use in the cockpit
 
-In `OperationsController`:
-
-```java
-@GetMapping ("/inbound/transactions")
-public ResponseEntity <PagedResponse <InboundTransactionResponse>> getInboundTransactions (
-    @RequestParam (name = "offset", defaultValue = "0") final int offset,
-    @RequestParam (name = "limit", defaultValue = "25") final int limit)
-{
-  if (offset < 0 || limit < 1 || limit > MAX_PAGE_SIZE)
-    return ResponseEntity.badRequest ().build ();
-
-  final IInboundTransactionManager aTxMgr = APJdbcMetaManager.getInboundTransactionMgr ();
-  final long nTotal = aTxMgr.getTransactionCount ();
-  final var aTxs = aTxMgr.getAllTransactions (offset, limit);
-  return ResponseEntity.ok (new PagedResponse <> (offset,
-                                                  limit,
-                                                  nTotal,
-                                                  nTotal,
-                                                  aTxs.getAllMapped (InboundTransactionResponse::fromDomain)));
-}
-```
-
-* `MAX_PAGE_SIZE = 1000`, a constant in the controller. The DataTables page sizes of the cockpit are at most 100.
-* Uses the existing `getAllTransactions` / `getTransactionCount`. Count and page are two statements, not one
-  database transaction; a transaction arriving in between makes the count off by one for one refresh. This is
-  accepted for a monitoring view.
-* The existing `/inbound/history` and `/inbound/size` stay unchanged.
-* Phase 2 adds filter and sort parameters to the same endpoint, and a criteria based manager method.
+The cockpit's `IDataTablesOnDemandDataProvider` takes `DataTablesOnDemandRequest.getPagingSpec ()` and `getSearchText ()` as they are, reads status, date range and the active/archive choice from the request scope, and maps them 1:1 onto the query parameters.
+The DataTables column names are the column IDs of `EInboundTransactionColumn`, so the sort fields pass through unchanged.
+The result maps 1:1 onto `new DataTablesOnDemandResult (totalCount, filteredCount, rows)`, as in phoss SMP's `PageSecureServiceGroup`.
 
 ## E3: Inbound transaction by ID
 
@@ -300,31 +458,35 @@ Phase 2 adds `countPerStatus` and range counts as further fields - additive, so 
 
 ## Flyway migration V12
 
-New index for the default sort order of E2, one file per database.
+New indices for the default sort order and the date range filter of E2, for the active and the archive table, one file per database.
 V9 to V11 are already used (`V9__Claim`, `V10__TableCharset`, `V11__AdditionalIndexes`), so V12 is the next free version at the time of writing; check it again when WP2 starts.
 
 ```sql
 -- V12__InboundReceivedIndex.sql (same statement for PostgreSQL, MySQL, DB2 and H2)
 CREATE INDEX idx_inbound_received_dt ON inbound_transaction (received_dt);
+CREATE INDEX idx_inbnd_arch_received_dt ON inbound_transaction_archive (received_dt);
 ```
 
-The archive table gets an index on `received_dt` only in Phase 2, together with archive browsing.
+The archive table needs the index already in Phase 1, because the cockpit lists the archive too (spec FR-005).
+The index names follow the abbreviations of `V11__AdditionalIndexes` and stay below 30 characters.
+The free text search uses no index (see E2).
 
 ## Tests
 
 | Test | Covers |
 |------|--------|
-| `JdbcManagerIntegrationTest` (`phoss-ap-db`, extend) | `getByIDIncludingArchive` for active, archived and unknown IDs; `getInProcessingCount` equals `getAllInProcessing ().size ()`; `getByTransactionIDIncludingArchive` before and after archiving; the V9 migration runs as part of the test database setup |
-| `OperationsControllerTest` (`phoss-ap-webapp`, extend) | 400 for invalid `offset`/`limit`, 404 for unknown IDs, envelope counts |
+| `JdbcManagerIntegrationTest` (`phoss-ap-db`, extend) | `getAllTransactions` / `getTransactionCount` with filter and search for the active and the archive table: status and date filter, search in each searchable column, `%` and `_` in the search text matched literally, paging without overlap, unknown sort field ignored; `getByIDIncludingArchive` for active, archived and unknown IDs; `getInProcessingCount` equals `getAllInProcessing ().size ()`; `getByTransactionIDIncludingArchive` before and after archiving; the V12 migration runs as part of the test database setup |
+| `EInboundTransactionColumnTest` (`phoss-ap-db`, new) | IDs unique; a default sort column exists; forged sort field names do not resolve (as `SMPJDBCQueryHelperTest`) |
+| `OperationsControllerTest` (`phoss-ap-webapp`, extend) | 400 for invalid `offset`/`limit`, unknown status IDs and unparsable dates; 404 for unknown IDs; envelope counts with and without filter |
 | New `InfoControllerTest` | Response fields; 401 without token (or covered by `ApiTokenFilterTest`) |
 | `InboundTransactionResponseTest` (`phoss-ap-api`, extend) | Mapping of the additive fields |
 
 ## Documentation in phoss AP
 
 * `API-Specification.md`: new section for `/api/info` with the versioning rule; the five new operations endpoints;
-  the additive response fields.
+  the query parameters of `/inbound/transactions` and the column IDs usable in `sort`; the additive response fields.
 * `News-and-noteworthy.md`: entry under the upcoming version.
-* `Database-Design-Notes.md`: the new index.
+* `Database-Design-Notes.md`: the new indices.
 
 ## Open points
 

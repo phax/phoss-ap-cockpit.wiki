@@ -1,7 +1,8 @@
 This page records the architecture decisions for phoss-ap-cockpit, with their source and reasoning.
 Decisions D1 to D9 come from the review in [phoss-ap discussion #104](https://github.com/phax/phoss-ap/discussions/104).
-Decisions from D10 onwards come from the implementation planning. D11 to D13 were confirmed by the maintainer on
+Decisions D10 to D15 come from the implementation planning. D11 to D13 were confirmed by the maintainer on
 2026-12-07; D10 and D14 are cockpit internal decisions of the project owner; D15 was moved to the backlog.
+Decisions D16 to D19 come from the assessment of the first version on 2026-12-22 (see [Go decision for the first version](#go-decision-for-the-first-version)).
 
 ## Overview
 
@@ -22,6 +23,10 @@ Decisions from D10 onwards come from the implementation planning. D11 to D13 wer
 | D13 | Paged responses               | Envelope with total count and items in one response           | Decided   |
 | D14 | Packaging                     | WAR plus Docker image; Jetty runner for development           | Decided   |
 | D15 | API token                     | A dedicated read-only API token in phoss AP                   | Backlog   |
+| D16 | Access rights                 | One writable API token; the cockpit's roles separate looking and acting | Decided |
+| D17 | Inbound lists                 | Two lists, "Active" and "Archive"                             | Decided   |
+| D18 | Search and filters            | Free text search and status/date filters in Phase 1, built like phoss SMP | Decided |
+| D19 | Roles                         | Predefined roles only; administrators user group holds all roles | Decided |
 
 ## Decided
 
@@ -158,3 +163,45 @@ Proposal: phoss AP gets an optional second token for read-only access that only 
 Until that exists, the cockpit works with the full token, and only calls `GET` endpoints.
 
 Status: moved to the backlog (2026-12-07) - not part of the current work.
+
+## Decisions of the first version
+
+### Go decision for the first version
+
+On 2026-12-22 the idea of a read-only cockpit was assessed (problem, evidence, options) and got a **go**.
+
+* Problem: service provider staff running phoss AP cannot see what it received - single transactions, status, forwarding history and content - without API scripting or database access.
+* Demand: confirmed by the maintainer beyond discussion #104 from non-public channels; expected volumes are a couple of thousand transactions.
+* Goal: a "smart database view" as the operators' primary way to look into the AP; measurement and performance stay with OpenTelemetry.
+* Approach: an inbound-only, read-only slice on top of D1 to D15, with filters and search because of the volumes, within a budget of a few weeks.
+* Read-only only for the initial phases, to get a usable and safe version out early and collect feedback.
+
+The result is the Phase 1 part of the [[Specification]].
+
+### D16: One writable token, roles inside the cockpit
+
+The users are service provider staff, and the cockpit is an internal tool that is not exposed to the Internet.
+It holds one phoss AP API token, which technically allows writing.
+Looking and acting are separated by the cockpit's own roles (ph-oton-security), not by the token.
+Viewing payloads is a separate role, because payloads may contain personal data.
+A read-only token in phoss AP (D15) stays in the backlog.
+
+### D17: Two inbound lists, "Active" and "Archive"
+
+phoss AP archives successfully completed transactions shortly after completion, so most documents are only found in its archive.
+The cockpit offers two lists with the same columns, search and filters: "Active" (in processing, recently received, failed and not yet closed) and "Archive".
+Search and filters are kept when switching between them.
+The detail view works for both.
+
+### D18: Free text search and filters in Phase 1
+
+With a couple of thousand transactions a list without search and filters is not usable, so both move from Phase 2 into Phase 1.
+Search and paging reuse the building blocks of phoss SMP instead of new ones: `ITableColumn` and `SortField` from ph-commons, `DBTableColumnHelper` and `DBSearchCondition` from ph-db (see [[phoss AP API Sketch Phase 1]]).
+Dedicated filters by sender, receiver and document type stay in Phase 2.
+
+### D19: Predefined roles and the administrators user group
+
+Rights are predefined roles ("view inbound transactions", "view payloads"); administrators cannot define new rights.
+Users get roles only through user groups.
+Administration is available to the members of the predefined administrators user group, which always holds all roles.
+A change of the initial password is possible ("Change your password" page, as in phoss SMP) but not enforced; a password policy is in the backlog.
