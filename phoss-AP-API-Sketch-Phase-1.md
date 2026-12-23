@@ -17,7 +17,7 @@ are the contract), D13 (paged envelope). See [[Design Decisions]].
 | Filter | `phoss-ap-api` | New `InboundTransactionFilter` |
 | Manager interfaces | `phoss-ap-api` | 5 new methods |
 | Column enum and JDBC implementations | `phoss-ap-db` | New `EInboundTransactionColumn`; implementations of the 5 methods |
-| Flyway | `phoss-ap-db` | `V12__InboundReceivedIndex.sql` for PostgreSQL, MySQL, DB2, H2 |
+| Database indices | `phoss-ap-db` | Already in `V11__AdditionalIndexes` of phoss AP 0.15.2, see [Database indices](#database-indices) |
 | Controllers | `phoss-ap-webapp` | New `InfoController`; 5 new methods in `OperationsController` |
 | Docs | phoss AP wiki | API Specification, News and noteworthy |
 
@@ -345,12 +345,12 @@ Mapped in `fromDomain` from `IInboundTransaction`; all may be `null`:
 | `documentSize` | `getDocumentSize` | Number |
 | `documentHash` | `getDocumentHash` | String |
 | `c1CountryCode` | `getC1CountryCode` | String |
-| `signingCertCN` | `getSigningCertCN` | String |
 | `mlsTo` | `getMlsTo` | String |
 | `mlsType` | `getMlsType` | String (ID of the `EPeppolMLSType` value) |
-| `mlsOutboundTransactionID` | `getMlsOutboundTransactionID` | String |
 | `mlsCorrelatedOutboundTransactionID` | `getMlsCorrelatedOutboundTransactionID` | String |
 
+`getSigningCertCN` and `getMlsOutboundTransactionID` are already exposed as `c2SubjectName` and `mlsOutboundTransactionID` (since 0.15.0).
+The JSON names are derived from the getters of the DTO (Jackson), so a getter `getAS4Timestamp` gives `AS4Timestamp` and `getID` gives `ID`; the getters must be named so that the JSON names in this table come out.
 `documentPath` is deliberately not exposed: it reveals the storage layout and the payload endpoint covers the need.
 `InboundTransactionResponse.toJson ()` (forwarder sidecar files) is not changed.
 
@@ -456,26 +456,24 @@ public ResponseEntity <InboundStatisticsResponse> getInboundStatistics ()
 
 Phase 2 adds `countPerStatus` and range counts as further fields - additive, so a minor API version bump.
 
-## Flyway migration V12
+## Database indices
 
-New indices for the default sort order and the date range filter of E2, for the active and the archive table, one file per database.
-V9 to V11 are already used (`V9__Claim`, `V10__TableCharset`, `V11__AdditionalIndexes`), so V12 is the next free version at the time of writing; check it again when WP2 starts.
+The indices for the default sort order and the date range filter of E2, for the active and the archive table, are already part of the Flyway migration `V11__AdditionalIndexes` of phoss AP 0.15.2 (not yet released when they were added), on all four databases:
 
 ```sql
--- V12__InboundReceivedIndex.sql (same statement for PostgreSQL, MySQL, DB2 and H2)
-CREATE INDEX idx_inbound_received_dt ON inbound_transaction (received_dt);
-CREATE INDEX idx_inbnd_arch_received_dt ON inbound_transaction_archive (received_dt);
+CREATE INDEX idx_inbound_received_dt       ON inbound_transaction (received_dt);
+CREATE INDEX idx_inbnd_arch_received_dt    ON inbound_transaction_archive (received_dt);
 ```
 
+So E2 needs no Flyway migration of its own.
 The archive table needs the index already in Phase 1, because the cockpit lists the archive too (spec FR-005).
-The index names follow the abbreviations of `V11__AdditionalIndexes` and stay below 30 characters.
 The free text search uses no index (see E2).
 
 ## Tests
 
 | Test | Covers |
 |------|--------|
-| `JdbcManagerIntegrationTest` (`phoss-ap-db`, extend) | `getAllTransactions` / `getTransactionCount` with filter and search for the active and the archive table: status and date filter, search in each searchable column, `%` and `_` in the search text matched literally, paging without overlap, unknown sort field ignored; `getByIDIncludingArchive` for active, archived and unknown IDs; `getInProcessingCount` equals `getAllInProcessing ().size ()`; `getByTransactionIDIncludingArchive` before and after archiving; the V12 migration runs as part of the test database setup |
+| `JdbcManagerIntegrationTest` (`phoss-ap-db`, extend) | `getAllTransactions` / `getTransactionCount` with filter and search for the active and the archive table: status and date filter, search in each searchable column, `%` and `_` in the search text matched literally, paging without overlap, unknown sort field ignored; `getByIDIncludingArchive` for active, archived and unknown IDs; `getInProcessingCount` equals `getAllInProcessing ().size ()`; `getByTransactionIDIncludingArchive` before and after archiving |
 | `EInboundTransactionColumnTest` (`phoss-ap-db`, new) | IDs unique; a default sort column exists; forged sort field names do not resolve (as `SMPJDBCQueryHelperTest`) |
 | `OperationsControllerTest` (`phoss-ap-webapp`, extend) | 400 for invalid `offset`/`limit`, unknown status IDs and unparsable dates; 404 for unknown IDs; envelope counts with and without filter |
 | New `InfoControllerTest` | Response fields; 401 without token (or covered by `ApiTokenFilterTest`) |
@@ -490,5 +488,8 @@ The free text search uses no index (see E2).
 
 ## Open points
 
+* The detail view marks archived transactions (spec User Story 2), but `InboundTransactionResponse` does not say whether a transaction came from the archive.
+  Proposal: an additive boolean field `archived` in the responses of E2 and E3 (set from the table that was read).
+  Until then the cockpit knows it only from the list it came from.
 * Whether `/api/info` should also carry the most relevant parts of `/management/status` (Peppol stage, seat ID).
   The cockpit would show them in its header. Proposal: not in Phase 1; the AP status page in Phase 3 decides.

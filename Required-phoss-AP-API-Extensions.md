@@ -63,9 +63,8 @@ Manager changes in `phoss-ap-api` / `phoss-ap-db` for Phase 1:
 * `IInboundTransactionManager.getByIDIncludingArchive (String)` (as it exists for outbound)
 * `IInboundForwardingAttemptManager.getByTransactionIDIncludingArchive (String)`
 * `IInboundTransactionManager.getInProcessingCount ()`
-* A Flyway migration (all four databases: PostgreSQL, MySQL, DB2, H2) adding an index on
-  `inbound_transaction (received_dt)`, because the default sort of the list is by reception date and there is no
-  such index today.
+* An index on `received_dt` of `inbound_transaction` and `inbound_transaction_archive`, because the default sort of the list is by reception date.
+  Added to the Flyway migration `V11` of phoss AP 0.15.2 on all four databases.
 
 ### Phase 2
 
